@@ -4,6 +4,7 @@
 //
 //   npm run preview               -> bishrant.com/
 //   npm run preview -- /about     -> bishrant.com/about
+//   npm run preview -- https://bishrants-portfolio-website.webflow.io/ai-kitchen
 //   npm run smoke                 -> every page Webflow loads repo files on, headless,
 //                                    reports errors and which local files ran
 import { chromium } from "playwright";
@@ -47,12 +48,15 @@ if (!smoke) {
   const page = await context.newPage();
   page.on("pageerror", (e) => console.log("ERROR  " + e.message));
   page.on("console", (m) => m.type() === "error" && console.log("console error  " + m.text()));
-  const url = new URL(process.argv[2] || "/", SITE).href;
+  const arg = process.argv[2] || "/";
+  // A path opens bishrant.com; a full URL (e.g. the webflow.io staging site) opens as given.
+  const url = /^https?:\/\//.test(arg) ? arg : new URL(arg, SITE).href;
   await page.goto(url);
   console.log(`\nPreviewing ${url} with local files. Close the window to stop.`);
   browser.on("disconnected", () => process.exit(0));
 } else {
-  const paths = [...new Set(MAP.blocks.map((b) => b.path))];
+  const live = MAP.blocks.filter((b) => !b.draft); // draft pages are not published, so they cannot be visited
+  const paths = [...new Set(live.map((b) => b.path))];
   let bad = 0;
   for (const p of paths) {
     served = new Set();
@@ -62,7 +66,7 @@ if (!smoke) {
     await page.goto(SITE + p, { waitUntil: "load" });
     await page.mouse.wheel(0, 1500);
     await page.waitForTimeout(4000);
-    const expected = new Set(MAP.blocks.filter((b) => b.path === p || b.pageId === null).flatMap((b) => b.files));
+    const expected = new Set(live.filter((b) => b.path === p || b.pageId === null).flatMap((b) => b.files));
     const notLocal = [...expected].filter((f) => !served.has(f));
     if (errors.length || notLocal.length) bad++;
     console.log(`${errors.length || notLocal.length ? "x" : "ok"}  ${p}  (${served.size} local files)`);

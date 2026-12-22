@@ -10,6 +10,7 @@
     { "where": "site footer", "pageId": null, "path": "/", "files": ["transition.js", "specbtn.js", "cursor.js", "pixel-portrait.js"] },
     { "where": "Home footer", "pageId": "66d46ff703091f83e3abce84", "path": "/", "files": ["home-main.js"] },
     { "where": "About footer", "pageId": "698418ec99c4a2cbc8d7359a", "path": "/about", "files": ["about-text.js"] },
+    { "where": "AI Kitchen footer (created 2026-11-01; on staging only, not yet published to bishrant.com; nav link in the Navbar component)", "pageId": "6ae6c17838f067718dfcdcfa", "path": "/ai-kitchen", "draft": true, "files": ["about-text.js", "ai-journey.js"] },
     { "where": "Playground footer", "pageId": "69fde789249b5c8329953a84", "path": "/playground", "files": ["blur-transition-reveal.js"] },
     { "where": "Soul Story footer", "pageId": "681ed2a70658d583733258a2", "path": "/projects/soul-story", "files": ["case-study-animation.js"] },
     { "where": "Metro Mates footer", "pageId": "680a4dd1cb14b14741d72e07", "path": "/projects/metro-mates", "files": ["case-study-animation.js", "metro-mates.js"] },
@@ -21,5 +22,5 @@
   "pinnedElsewhere": [
     { "file": "home/disc.js", "loads": "empty_warehouse.ktx2", "version": "1.6.3", "note": "Hard-coded asset URL inside the code. Leave it unless the texture itself changes." }
   ],
-  "pageGlobals": "GSAP, ScrollTrigger, SplitText and jQuery come from Webflow as globals. three is resolved by the importmap in the Home and Ncell head code (three@0.182.0). Lenis 1.2.3 is set up in the site footer."
+  "pageGlobals": "GSAP, ScrollTrigger, SplitText and jQuery come from Webflow as globals. three is resolved by the importmap in the Home and Ncell head code (three@0.182.0). About has no importmap: about-values-3d.js loads the same three@0.182.0 by full URL, and only core three (no addons, which need the importmap). Lenis 1.2.3 is set up in the site footer."
 }
