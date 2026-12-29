@@ -309,6 +309,10 @@ document.addEventListener("DOMContentLoaded", () => {
     titleAnimIn();
     heroCardAnimIn();
 
+    // SoulStory only.
+    const findings = document.querySelector("[data-soul-finding='row-trigger']");
+    if (findings) import("./soul-story/findings.js").then(({ createFindingRows }) => createFindingRows(findings));
+
     // Only refresh ScrollTrigger on resize
     window.addEventListener(
         "resize",

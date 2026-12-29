@@ -140,13 +140,18 @@ function animate() {
 
   if (!consumeNeedsRender()) return;
 
-  renderer.setRenderTarget(renderTarget);
-  renderer.clear();
-  renderer.render(scene, camera);
+  // Once the hero gradient covers the screen, the intro behind it can't be seen: don't draw it.
+  if (heroGradientMesh.visible && heroGradientUniforms.u_opacity.value >= 1) {
+    renderer.clear();
+  } else {
+    renderer.setRenderTarget(renderTarget);
+    renderer.clear();
+    renderer.render(scene, camera);
 
-  renderer.setRenderTarget(null);
-  postProcessMaterial.uniforms.tDiffuse.value = renderTarget.texture;
-  renderer.render(postProcessScene, postCamera);
+    renderer.setRenderTarget(null);
+    postProcessMaterial.uniforms.tDiffuse.value = renderTarget.texture;
+    renderer.render(postProcessScene, postCamera);
+  }
 
   renderer.autoClear = false;
   renderer.render(heroScene, heroCamera);

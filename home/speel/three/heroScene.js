@@ -14,23 +14,26 @@
 
 import * as THREE from "three";
 import { heroGradientVertex, heroGradientFragment } from "../shaders.js";
+import { createDust } from "./dust.js";
 
 export const heroScene = new THREE.Scene();
 export const heroCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 10);
 heroCamera.position.set(0, 0, 1);
 
+// What each of the four colours drifts through, one after the other: red, orange, ember.
+const SHADES = [
+  [[0.21, 0.028, 0.024], [0.27, 0.085, 0.016], [0.24, 0.05, 0.018]],
+  [[0.1, 0.012, 0.012], [0.12, 0.03, 0.008], [0.09, 0.016, 0.01]],
+  [[0.6, 0.07, 0.055], [0.68, 0.245, 0.035], [0.66, 0.145, 0.04]],
+  [[0, 0, 0], [0, 0, 0], [0, 0, 0]],
+];
+
 export const heroGradientUniforms = {
   u_time: { value: 0 },
   u_opacity: { value: 0 },
-  u_colors: {
-    value: [
-      new THREE.Vector4(0.1176, 0.0431, 0.0431, 1),
-      new THREE.Vector4(0.0627, 0.0157, 0.0157, 1),
-      new THREE.Vector4(0.4314, 0.149, 0.149, 1),
-      new THREE.Vector4(0.0, 0.0, 0.0, 1),
-    ],
-  },
-  u_colorsCount: { value: 4 },
+  // Where the four colours are and what they are right now: set once per frame below.
+  u_colors: { value: [0, 1, 2, 3].map(() => new THREE.Vector3()) },
+  u_places: { value: [0, 1, 2, 3].map(() => new THREE.Vector2()) },
   u_distortion: { value: 0.05 },
   u_swirl: { value: 0.3 },
   u_grainMixer: { value: 0.02 },
@@ -57,7 +60,27 @@ heroGradientMesh.frustumCulled = false;
 heroGradientMesh.visible = false;
 heroGradientMesh.position.set(0, 0, 0);
 heroGradientMesh.renderOrder = 0;
+heroGradientMesh.onBeforeRender = () => {
+  const { u_time, u_speed, u_isPaused, u_colors, u_places } = heroGradientUniforms;
+  const time = u_time.value;
+  const t = 0.5 * (time * u_speed.value + 41.5) * (1 - u_isPaused.value);
+  SHADES.forEach((shades, i) => {
+    // Through its three shades in about half a minute, out of step with the others.
+    const parts = shades.map((_, k) => Math.max(Math.cos(time * 0.21 + i * 1.1 - k * 2.0944) + 0.5, 0));
+    const sum = parts[0] + parts[1] + parts[2];
+    const mix = (c) => shades.reduce((total, shade, k) => total + shade[c] * parts[k], 0) / sum;
+    u_colors.value[i].set(mix(0), mix(1), mix(2));
+
+    const a = i * 0.37;
+    const b = 0.6 + ((i / 3) % 1) * 0.9;
+    const c = 0.8 + (((i + 1) / 4) % 1);
+    u_places.value[i].set(0.5 + 0.5 * Math.sin(t * b + a), 0.5 + 0.5 * Math.cos(t * c + a * 1.5));
+  });
+  heroGradientMaterial.uniformsNeedUpdate = true;
+};
 heroScene.add(heroGradientMesh);
+// Shown and hidden with the gradient.
+heroGradientMesh.add(createDust(heroGradientUniforms.u_time, heroGradientUniforms.u_opacity));
 
 export const heroMaskMaterial = new THREE.ShaderMaterial({
   transparent: true,

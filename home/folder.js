@@ -402,6 +402,8 @@ const createTimeline = () => {
     // starts when the *user* stops, not when Lenis's smooth inertia settles.
     const SNAP_IDLE_DELAY = 300;        // ms after last input before snapping
     const SNAP_COMMIT_THRESHOLD = 0.3;  // zone % to commit forward (below = revert)
+    const HERO_GLIDE_DURATION = 2;   // seconds from the hero to the placed cards
+    const HERO_GLIDE_MIN_DELTA = 40;    // px of wheel before gliding, so a brushed trackpad does nothing
     const SNAP_SCROLL_DURATION = 1.1;   // seconds for the snap scroll animation
     const SNAP_REVERT_THRESHOLD_OUT = 0.5;  // zone % to revert to placed state
     const SNAP_MIN_LENIS_VELOCITY = 0.03;   // wait until inertia is mostly settled
@@ -503,6 +505,52 @@ const createTimeline = () => {
       _isSnapping = false;
     }
 
+    // ========== HERO TO CARDS GLIDE ==========
+    // One wheel down from the hero plays the whole way to the placed cards. Input is locked
+    // so the rest of the same scroll cannot cut it short; scrolling up hands control back.
+    // Touch keeps its native scroll and the snap below.
+    let _heroGliding = false;
+    let _heroWheelDelta = 0;
+    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+
+    const onHeroWheel = (e) => {
+      if (typeof lenis === "undefined" || e.ctrlKey || reduceMotion.matches) return;
+      if (e.deltaY < 0) {
+        _heroWheelDelta = 0;
+        if (_heroGliding) {
+          _heroGliding = false;
+          cancelSnap();
+          lenis.scrollTo(lenis.animatedScroll, { immediate: true, force: true });
+        }
+        return;
+      }
+      if (_heroGliding || _isSnapping || lenis.isStopped) return;
+      const from = lenis.animatedScroll;
+      if (from >= st.start) {
+        _heroWheelDelta = 0;
+        return;
+      }
+      _heroWheelDelta += e.deltaY * (e.deltaMode === 1 ? 33 : 1);
+      if (_heroWheelDelta < HERO_GLIDE_MIN_DELTA) return;
+
+      _heroWheelDelta = 0;
+      cancelSnap();
+      _heroGliding = true;
+      _isSnapping = true;
+      const target = st.start + (mainTl.labels.final / mainTl.duration()) * (st.end - st.start);
+      lenis.scrollTo(target, {
+        duration: Math.max(1, HERO_GLIDE_DURATION * ((target - from) / target)),
+        easing: (t) => (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2),
+        lock: true,
+        onComplete: () => {
+          _heroGliding = false;
+          _isSnapping = false;
+          retriggerHoverUnderCursor();
+        },
+      });
+    };
+    window.addEventListener("wheel", onHeroWheel, { passive: true });
+
     let snapObserver = null;
     const fallbackOnWheel = () => {
       _lastWheelAt = performance.now();
@@ -566,6 +614,7 @@ const createTimeline = () => {
     const _prevCleanup = _scrollListenerCleanup;
     _scrollListenerCleanup = () => {
       if (_prevCleanup) _prevCleanup();
+      window.removeEventListener("wheel", onHeroWheel);
       cancelSnap();
       if (snapObserver) {
         snapObserver.kill();

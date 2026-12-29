@@ -20,6 +20,11 @@ import { lockScroll } from "./scroll.js";
 import { handleResize as peelHandleResize, initStickerPeels, disposeStickerPeels } from "./peel.js";
 import { init, dispose as disposeInit } from "./init.js";
 import { loaderGridAnimation, loaderBlockAnimation } from "./timelines.js";
+import { applyCardboard } from "./cardboard.js";
+import { applyStickers } from "./stickers.js";
+
+applyCardboard({ preload: !skipIntro });
+applyStickers({ preload: !skipIntro });
 
 if (typeof history !== "undefined") history.scrollRestoration = "manual";
 if (typeof window !== "undefined") window.scrollTo(0, 0);

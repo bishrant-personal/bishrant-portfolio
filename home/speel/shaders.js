@@ -22,10 +22,10 @@ export const heroGradientVertex = `
 `;
 
 export const heroGradientFragment = `
-  precision mediump float;
+  precision highp float;
   uniform float u_time;
-  uniform vec4 u_colors[4];
-  uniform float u_colorsCount;
+  uniform vec3 u_colors[4];
+  uniform vec2 u_places[4];
   uniform float u_distortion;
   uniform float u_swirl;
   uniform float u_grainMixer;
@@ -65,15 +65,6 @@ export const heroGradientFragment = `
       return valueNoise(n + seedOffset);
   }
 
-  vec2 getPosition(int i, float t) {
-      float a = float(i) * .37;
-      float b = .6 + fract(float(i) / 3.0) * .9;
-      float c = .8 + fract(float(i + 1) / 4.0);
-      float x = sin(t * b + a);
-      float y = cos(t * c + a * 1.5);
-      return .5 + .5 * vec2(x,y);
-  }
-
   void main() {
       vec2 uv = v_objectUV + 0.5 + vec2(u_offsetX,u_offsetY);
       vec2 grainUV = uv*1000.0;
@@ -94,24 +85,22 @@ export const heroGradientFragment = `
       uvRotated = rotate(uvRotated,u_rotation - 3.0*u_swirl*radius);
       uvRotated += 0.5;
 
+      // The four colours mixed by distance. Red, green and blue are read from slightly different
+      // places: a small colour split that grows toward the edges of the screen.
+      vec2 fromMiddle = v_objectUV - 0.5;
+      vec2 split = fromMiddle * length(fromMiddle) * 0.05;
       vec3 color = vec3(0.0);
-      float opacity = 0.0;
-      float totalWeight = 0.0;
-
+      vec3 totalWeight = vec3(0.0);
       for(int i=0;i<4;i++){
-      vec2 pos = getPosition(i,t)+mixerGrain;
-      vec3 colorFraction = u_colors[i].rgb*u_colors[i].a;
-      float opacityFraction = u_colors[i].a;
-      float dist = length(uvRotated-pos);
-      dist = max(pow(dist, 3.5), 1e-4);
-      float weight = 1.0/(dist+1e-3);
-      color += colorFraction*weight;
-      opacity += opacityFraction*weight;
+      vec2 q = uvRotated - u_places[i] - mixerGrain;
+      vec3 far2 = vec3(dot(q+split,q+split), dot(q,q), dot(q-split,q-split));
+      vec3 far = sqrt(far2);
+      vec3 weight = 1.0/(max(far2*far*sqrt(far), 1e-4)+1e-3);
+      color += u_colors[i]*weight;
       totalWeight += weight;
       }
-
-      color /= max(1e-4,totalWeight);
-      opacity /= max(1e-4,totalWeight);
+      color /= totalWeight;
+      float opacity = 1.0;
 
       float grainOverlay = valueNoise(rotate(grainUV,1.0)+vec2(3.0));
       grainOverlay = pow(grainOverlay,1.3);

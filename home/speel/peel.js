@@ -122,6 +122,10 @@ export function handleResize() {
   const hoverPos = { x: WIDTH * 0.98, y: HEIGHT * 0.4 };
   peel.setCorner(initialPos.x, initialPos.y);
   peel.setPeelPosition(initialPos.x, initialPos.y);
+  // "book" mode keeps a slight tilt even at rest, which trims the tip of the tab and lets the
+  // hole behind it show. Until the strip is touched it is shown whole and flat (cardboard.js).
+  const setFlat = (flat) => peelEl.classList.toggle("is-flat", flat);
+  setFlat(true);
 
   const peelHoverTL = gsap.timeline({
     paused: true,
@@ -132,12 +136,17 @@ export function handleResize() {
     y: hoverPos.y,
     onUpdate: () => peel.setPeelPosition(initialPos.x, initialPos.y),
   });
-  peelHoverTL.eventCallback("onReverseComplete", () =>
-    peel.setPeelPosition(WIDTH, HEIGHT / 2)
-  );
+  peelHoverTL.eventCallback("onReverseComplete", () => {
+    peel.setPeelPosition(WIDTH, HEIGHT / 2);
+    setFlat(true);
+  });
   // Attach hover listeners only on viewports wider than 1024px.
   mm.add("(min-width: 1025px)", () => {
-    currentStripMouseEnter = () => stripHoverEnabled && peelHoverTL.play();
+    currentStripMouseEnter = () => {
+      if (!stripHoverEnabled) return;
+      setFlat(false);
+      peelHoverTL.play();
+    };
     currentStripMouseLeave = () => stripHoverEnabled && peelHoverTL.reverse();
     peelEl.addEventListener("mouseenter", currentStripMouseEnter);
     peelEl.addEventListener("mouseleave", currentStripMouseLeave);
@@ -159,6 +168,8 @@ export function handleResize() {
     didDrag = true;
     if (autoPeeling) return;
     stripHoverEnabled = false;
+    peelHoverTL.pause();
+    setFlat(false);
 
     const transform = getComputedStyle(this.el).transform;
     const matrix = new DOMMatrix(transform === "none" ? undefined : transform);
@@ -183,6 +194,8 @@ export function handleResize() {
       if (didDrag || autoPeeling) return;
 
       stripHoverEnabled = false;
+      peelHoverTL.pause();
+      setFlat(false);
       autoPeeling = true;
 
       const pressPos = {
@@ -196,149 +209,5 @@ export function handleResize() {
   });
 }
 
-// ——— Independent setup for .peel-sticker elements (no relation to #strip) ———
-// Call after intro is visible (e.g. from main.js load handler) so stickers have real dimensions.
-let _stickerCleanups = [];
-const _stickerHTMLCache = new Map();
-
-export function disposeStickerPeels() {
-  _stickerCleanups.forEach((fn) => fn());
-  _stickerCleanups = [];
-}
-
-export function initStickerPeels(skipIntroAnim = false) {
-  disposeStickerPeels();
-
-  if (typeof CustomEase === "undefined") return;
-  CustomEase.create("sticker", "M0,0 C0.31,0.73 0.84,0.27 1,1");
-
-  const peelElements = document.querySelectorAll(".peel-sticker");
-  if (!peelElements.length) return;
-
-  peelElements.forEach((el, i) => {
-    const cacheKey = el.id || `peel-sticker-${i}`;
-    if (!_stickerHTMLCache.has(cacheKey)) {
-      _stickerHTMLCache.set(cacheKey, el.innerHTML);
-    } else {
-      el.innerHTML = _stickerHTMLCache.get(cacheKey);
-    }
-
-    const width = el.offsetWidth;
-    const height = el.offsetHeight;
-
-    const p = new Peel(el, {
-      corner: i === 2 ? Peel.Corners.TOP_LEFT : Peel.Corners.BOTTOM_RIGHT,
-    });
-
-    let targetX;
-    let targetY;
-    let peelPos;
-
-    if (i === 0 || i === 1) {
-      targetX = width;
-      targetY = height;
-      peelPos = { x: 0, y: 0 };
-    }
-    if (i === 2) {
-      targetX = 0;
-      targetY = 0;
-      peelPos = { x: width, y: height };
-    }
-
-    // Path must be set before setTimeAlongPath can be used
-    if (i === 0 || i === 1) {
-      p.setPeelPath(targetX, targetY, 50, targetY, 0, 0, targetX, -targetY);
-    }
-    if (i === 2) {
-      p.setPeelPath(targetX, targetY, width - 50, targetY, width, height, width * 2, height * 2);
-    }
-    p.setFadeThreshold(0.8);
-    p.t = 0;
-
-    // Only allow hover once the intro positioning tween completes (unless skipped).
-    let hoverEnabled = skipIntroAnim ? true : false;
-
-    if (skipIntroAnim) {
-      // Use the same positioning system as hover/press so there's no offset when they fire
-      p.setTimeAlongPath(0);
-    } else {
-      p.setPeelPosition(peelPos.x, peelPos.y);
-      gsap.to(peelPos, {
-        duration: 0.8,
-        delay: 0.9 + 0.2 * i,
-        x: targetX,
-        y: targetY,
-        onUpdate: function () {
-          p.setPeelPosition(peelPos.x, peelPos.y);
-        },
-        onComplete: function () {
-          hoverEnabled = true;
-        },
-        ease: "sticker",
-      });
-    }
-
-    const tween = gsap.to(p, {
-      t: 1,
-      duration: 1,
-      paused: true,
-      ease: "power2.in",
-      onUpdate: function () {
-        p.setTimeAlongPath(this.targets()[0].t);
-      },
-    });
-
-    p.handlePress(function (evt) {
-      // gsap.killTweensOf(p, "t");
-      // tween.seek(0);
-      tween.play();
-      hoverEnabled = false;
-      this.handlePress(null);
-    });
-
-    const hoverIncrement = 0.05;
-
-    const onMouseEnter = () => {
-      if (!hoverEnabled) return;
-      gsap.to(p, {
-        t: hoverIncrement,
-        duration: 0.4,
-        ease: "power1.out",
-        onUpdate: function () {
-          p.setTimeAlongPath(this.targets()[0].t);
-        },
-      });
-    };
-
-    const onMouseLeave = () => {
-      if (!hoverEnabled) return;
-      gsap.to(p, {
-        t: 0,
-        duration: 0.4,
-        ease: "power1.in",
-        onUpdate: function () {
-          p.setTimeAlongPath(this.targets()[0].t);
-        },
-      });
-    };
-
-    // Enable hover only on viewports wider than 1024px.
-    mm.add("(min-width: 1025px)", () => {
-      p.el.addEventListener("mouseenter", onMouseEnter);
-      p.el.addEventListener("mouseleave", onMouseLeave);
-
-      // Cleanup when the media query no longer matches
-      return () => {
-        p.el.removeEventListener("mouseenter", onMouseEnter);
-        p.el.removeEventListener("mouseleave", onMouseLeave);
-      };
-    });
-
-    _stickerCleanups.push(() => {
-      p.el.removeEventListener("mouseenter", onMouseEnter);
-      p.el.removeEventListener("mouseleave", onMouseLeave);
-      tween.kill();
-      p.remove?.();
-    });
-  });
-}
+// The .peel-sticker elements have no relation to #strip and live in their own file.
+export { disposeStickerPeels, initStickerPeels } from "./sticker-peel.js";

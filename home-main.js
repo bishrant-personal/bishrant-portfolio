@@ -23,7 +23,10 @@ if (typeof window !== "undefined") {
 
 import "./home/speel/main.js";
 import "./home/folder.js"
+import "./home/folder-papers.js"
 import "./home/disc.js"
+import "./home/process-modal.js"
+import "./home/hero-text.js"
 
 if (typeof window !== "undefined" && !window.__designedByBishrant) {
   window.__designedByBishrant = true;
