@@ -4,7 +4,7 @@
   "domains": ["bishrant.com", "www.bishrant.com"],
   "cdnBase": "https://cdn.jsdelivr.net/gh/bishrant-personal/bishrant-portfolio",
   "liveCdnBase": "https://cdn.jsdelivr.net/gh/bishrant-personal/bishrant-portfolio",
-  "liveVersion": "1.8.5",
+  "liveVersion": "1.8.6",
   "_cdnNote": "cdnBase is where releases are published. liveCdnBase is what Webflow loads today. Both have been bishrant-personal since 1.8.3 (2026-12-22); up to 1.8.1 the site loaded from RoshitShrestha. 1.8.4 was never used live (line endings only).",
   "blocks": [
     { "where": "site footer", "pageId": null, "path": "/", "files": ["transition.js", "specbtn.js", "cursor.js", "pixel-portrait.js"] },
