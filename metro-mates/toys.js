@@ -19,7 +19,7 @@
 import { createRenderer } from "./render.js";
 
 const WORLD_WIDTH = 644;
-const INSET = 12;                 // gap kept between the pieces and the panel edges
+const INSET = 0;                  // the pieces rest right on the panel edges
 const STEP = 1000 / 120;          // physics step in ms, drawn frames are interpolated
 const MAX_STEPS = 5;              // per frame, so a slow frame never snowballs
 
@@ -230,8 +230,8 @@ export async function createToyPanel(container, type) {
     const { position } = piece.body;
     const rx = reach(piece, 1, 0);
     const ry = reach(piece, 0, 1);
-    const x = clamp(position.x, INSET + rx - 6, WORLD_WIDTH - INSET - rx + 6);
-    const y = Math.min(position.y, view.worldHeight - INSET - ry + 6);
+    const x = clamp(position.x, INSET + rx - 2, WORLD_WIDTH - INSET - rx + 2);
+    const y = Math.min(position.y, view.worldHeight - INSET - ry + 2);
     if (x !== position.x || y !== position.y) Body.setPosition(piece.body, { x, y });
   }
 
@@ -345,8 +345,8 @@ export async function createToyPanel(container, type) {
     const armY = grab.localX * s + grab.localY * c;
     const rx = reach(piece, 1, 0);
     const ry = reach(piece, 0, 1);
-    const targetX = clamp(pointer.x - armX, INSET + rx, WORLD_WIDTH - INSET - rx);
-    const targetY = clamp(pointer.y - armY, INSET + ry, view.worldHeight - INSET - ry);
+    const targetX = clamp(pointer.x - armX, INSET + rx + 6, WORLD_WIDTH - INSET - rx - 6);
+    const targetY = clamp(pointer.y - armY, INSET + ry + 6, view.worldHeight - INSET - ry);
 
     const w = MOTION.grabSpring / 1000;
     const v = Body.getVelocity(body);
