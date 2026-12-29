@@ -13,6 +13,9 @@ import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 
 
 
+const REVEAL_VH = 120; // scroll, in vh, for the discs and heading to come in
+const EXIT_VH = 105; // scroll, in vh, for them to leave
+
 // disc array
 const discs = [
   {
@@ -212,6 +215,7 @@ export default class Sketch {
     this.animationComplete = false; // Set true when scroll timeline completes
     this.lastTimelineProgress = 0; // Used to detect scroll so we revert tilt when user scrolls
     this.mainTimeline = null; // Ref to scroll timeline for syncing originalRotation
+    this.scrollTimeline = null; // Scrubbed by scroll; plays mainTimeline (see animateReveal)
 
     // Tilt settings (similar to vanilla-tilt)
     this.maxTiltX = 12; // degrees
@@ -779,16 +783,9 @@ export default class Sketch {
     });
     const titleSplit = this._titleSplit;
 
+    // Built paused: scroll moves it through this.scrollTimeline, set up at the end of this method.
     const tl = gsap.timeline({
-      scrollTrigger: {
-        trigger: trigger,
-        start: "top top",
-        end: "bottom top",
-        scrub: true,
-        pin: pinEl,
-        pinSpacing: false,
-        // markers: true,
-      },
+      paused: true,
       onUpdate: () => {
         const progress = tl.progress();
         // Sync originalRotation from timeline for non-hovered planes (tilt base follows current phase)
@@ -1023,6 +1020,27 @@ export default class Sketch {
       },
       4.3
     );
+
+    // Scroll moves the timeline in two legs, each with its own share of the section:
+    // the reveal up to "exit", then the exit while the next section rises over the pin.
+    this.scrollTimeline = gsap.timeline({
+      scrollTrigger: {
+        trigger: trigger,
+        start: "top top",
+        end: "bottom top",
+        scrub: true,
+        pin: pinEl,
+        pinSpacing: false,
+        // markers: true,
+      },
+    });
+    this.scrollTimeline
+      .fromTo(tl, { time: 0 }, { time: tl.labels.exit, duration: REVEAL_VH, ease: "none" })
+      .fromTo(
+        tl,
+        { time: tl.labels.exit },
+        { time: tl.duration(), duration: EXIT_VH, ease: "none", immediateRender: false }
+      );
   }
 
   stop() {
@@ -1102,6 +1120,11 @@ export default class Sketch {
 
     if (this._titleSplit) this._titleSplit.revert();
 
+    if (this.scrollTimeline) {
+      if (this.scrollTimeline.scrollTrigger) this.scrollTimeline.scrollTrigger.kill();
+      this.scrollTimeline.kill();
+      this.scrollTimeline = null;
+    }
     if (this.mainTimeline) {
       if (this.mainTimeline.scrollTrigger) this.mainTimeline.scrollTrigger.kill();
       this.mainTimeline.kill();
@@ -1139,6 +1162,12 @@ export default class Sketch {
     }
   }
 }
+
+// Scroll length of the pinned process block. Webflow sets 300vh (about 197vh for the
+// reveal, 103vh for the exit). The reveal is shorter here so the heading and discs are
+// in view on less scrolling; the exit keeps its length, as the next section needs
+// a full screen of scroll to rise over the pin.
+gsap.set("[data-home-process='section']", { height: REVEAL_VH + EXIT_VH + "vh" });
 
 const discSketchInstance = new Sketch({
   dom: document.getElementById("home__process-canvas"),

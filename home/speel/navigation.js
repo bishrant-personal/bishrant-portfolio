@@ -60,7 +60,7 @@ export function scrollToTargetFromUrl() {
     const section = document.querySelector("#projects-section");
     if (section) {
       lenis.scrollTo(section, {
-        offset: window.innerHeight * 1.7,
+        offset: window.innerHeight * 1.26,
         // duration: 0,
         immediate: true,
       });

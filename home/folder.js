@@ -18,6 +18,11 @@ let _hoverListenerCleanups = [];
 
 const mm = gsap.matchMedia();
 
+// Scroll length of the pinned projects block. Webflow sets 250vh; shorter here so the
+// cards arrive and leave on less scrolling. The timeline itself is unchanged.
+const SECTION_HEIGHT = "185vh";
+gsap.set("[data-home-project='section']", { height: SECTION_HEIGHT });
+
 const createTimeline = () => {
   if (_dissolve) {
     _dissolve.dispose();
@@ -397,7 +402,7 @@ const createTimeline = () => {
     // starts when the *user* stops, not when Lenis's smooth inertia settles.
     const SNAP_IDLE_DELAY = 300;        // ms after last input before snapping
     const SNAP_COMMIT_THRESHOLD = 0.3;  // zone % to commit forward (below = revert)
-    const SNAP_SCROLL_DURATION = 1.5;   // seconds for the snap scroll animation
+    const SNAP_SCROLL_DURATION = 1.1;   // seconds for the snap scroll animation
     const SNAP_REVERT_THRESHOLD_OUT = 0.5;  // zone % to revert to placed state
     const SNAP_MIN_LENIS_VELOCITY = 0.03;   // wait until inertia is mostly settled
     const SNAP_RETRY_DELAY = 120;           // retry interval while inertia is active
