@@ -101,7 +101,13 @@ function build(items) {
   panel.id = "pm-panel";
   panel.setAttribute("role", "tabpanel");
   // Three printed cells: the number on yellow, the name, the sentence.
-  const panelNumber = el("div", "pm_number", el("div", "pm_cell is-number", panel));
+  // The number is a split-flap board, like the ones in a station: two fixed
+  // halves and two that fold over them.
+  const board = el("div", "pm_cell is-number", panel);
+  board.setAttribute("role", "img");
+  const flaps = ["is-top", "is-bottom", "is-top is-fold", "is-bottom is-fold"].map((name) =>
+    el("span", "", el("div", `pm_flap ${name}`, board))
+  );
   const panelTitle = el("div", "pm_title", el("div", "pm_cell", panel));
   const panelDesc = el("div", "pm_desc", el("div", "pm_cell is-desc", panel));
 
@@ -125,6 +131,17 @@ function build(items) {
     }
     return button;
   });
+
+  // A plain X in place of the ringed one.
+  const close = dialog.querySelector(".modal_close-button");
+  const icon = close && close.querySelector("svg");
+  if (icon) {
+    close.setAttribute("aria-label", "Close");
+    icon.setAttribute("viewBox", "0 0 24 24");
+    icon.setAttribute("aria-hidden", "true");
+    icon.replaceChildren();
+    shape("path", "pm_close", icon).setAttribute("d", "M4 4L20 20M20 4L4 20");
+  }
 
   body.replaceChildren(root);
   dialog.classList.add("has-process-map");
@@ -216,19 +233,14 @@ function build(items) {
     const side = (geo.length.back - buttons[BACK].offsetWidth - line * 2) / 2;
     for (const path of [backBase, backCore, backLit]) path.setAttribute("stroke-dasharray", `${f(side)} ${f(geo.length.back - 2 * side)}`);
 
-    // Direction marks, printed inside the line: once under the loop (5 to 3),
-    // and one each way on the way back.
-    const chevron = (node, track, at, flip) => {
-      const p = geo.path[track].getPointAtLength(at);
-      const q = geo.path[track].getPointAtLength(at + 1);
-      const angle = (Math.atan2(q.y - p.y, q.x - p.x) * 180) / Math.PI + (flip ? 180 : 0);
-      const a = line * 0.3;
-      node.setAttribute("d", `M${f(-a)} ${f(-a * 1.3)}L${f(a * 0.7)} 0L${f(-a)} ${f(a * 1.3)}`);
-      node.setAttribute("transform", `translate(${f(p.x)} ${f(p.y)}) rotate(${f(angle)})`);
-    };
-    chevron(arrows[0], "loop", geo.length.loop / 2);
-    chevron(arrows[1], "back", geo.length.back * 0.24, true);
-    chevron(arrows[2], "back", geo.length.back * 0.76);
+    // The way round is cut out of the line itself: three arrow-shaped gaps,
+    // centred under the loop.
+    arrows.forEach((node, i) => {
+      const at = geo.length.loop / 2 + (i - 1) * line * 1.5;
+      const p = geo.path.loop.getPointAtLength(at);
+      const reach = line * 0.5 + 1;
+      node.setAttribute("d", `M${f(p.x + reach / 2)} ${f(p.y - reach)}L${f(p.x - reach / 2)} ${f(p.y)}L${f(p.x + reach / 2)} ${f(p.y + reach)}`);
+    });
     return true;
   }
 
@@ -308,8 +320,7 @@ function build(items) {
       const ready = i === LOOP ? drawn.loop > 0.5 : i === BACK ? drawn.back > 0.5 : drawn.main * length.main >= at[i] - 1;
       button.classList.toggle("is-in", ready);
     });
-    arrows[0].style.opacity = drawn.loop > 0.5 ? "" : 0;
-    arrows[1].style.opacity = arrows[2].style.opacity = drawn.back === 1 ? "" : 0;
+    for (const node of arrows) node.style.opacity = drawn.loop > 0.5 ? "" : 0;
   }
 
   // ---------- travel ----------
@@ -395,7 +406,9 @@ function build(items) {
     const calls = [at[3] - at[2], top, top + length.loop];
     circling = true;
     const leg = (from, wait) => {
-      const to = calls.find((d) => d > from + 1);
+      const next = calls.findIndex((d) => d > from + 1);
+      const to = calls[next];
+      const start = next ? calls[next - 1] : 0;
       const move = { d: from };
       run(
         gsap.to(move, {
@@ -407,6 +420,7 @@ function build(items) {
             pos.track = move.d <= top ? "main" : "loop";
             pos.s = move.d <= top ? at[2] + move.d : move.d - top;
             paintTrain();
+            flipAlong(2 + next, 2 + ((next + 1) % 3), (move.d - start) / (to - start));
           },
           onComplete: () => leg(to === calls[2] ? 0 : to, 0.4),
         })
@@ -419,15 +433,22 @@ function build(items) {
     const end = geo.length.back;
     pos.track = "back";
     pos.s = from === 5 ? 0 : end;
+    const [near, far] = from === 5 ? [5, 1] : [1, 5];
+    const start = pos.s;
     run(
       gsap.to(pos, {
-        s: end - pos.s,
+        s: end - start,
         duration: 2.6,
         ease: "sine.inOut",
         repeat: -1,
         yoyo: true,
         repeatDelay: 0.6,
-        onUpdate: paintTrain,
+        onUpdate() {
+          paintTrain();
+          const way = Math.abs(pos.s - start) / end;
+          if (this.iteration() % 2) flipAlong(near, far, way);
+          else flipAlong(far, near, 1 - way);
+        },
       })
     );
   }
@@ -451,6 +472,7 @@ function build(items) {
       Object.assign(lit, goal);
       paintTrain();
       paintLit();
+      flipTo(items[selected === LOOP ? 2 : selected === BACK ? 5 : selected].number, true);
       if (reduced.matches) return;
       if (selected === LOOP) circle();
       if (selected === BACK) shuttle(5);
@@ -460,12 +482,16 @@ function build(items) {
     let duration;
     if (selected === LOOP) {
       const onRing = pos.track === "loop" || (pos.track === "main" && pos.s >= at[2] && pos.s <= at[4]);
-      duration = onRing ? 0 : ride(legsTo(nearer(2, 4)), { done: circle });
+      const end = nearer(2, 4);
+      if (!onRing) flipTo(items[end].number);
+      duration = onRing ? 0 : ride(legsTo(end), { done: circle });
       if (onRing) circle();
     } else if (selected === BACK) {
       const end = nearer(1, 5);
+      flipTo(items[end].number);
       duration = ride(legsTo(end), { done: () => shuttle(end) });
     } else {
+      flipTo(items[selected].number);
       // Coming from the way back, the lit part starts from the first stage again.
       if (lit.main === 0) lit.from = lit.to = pos.track === "main" ? pos.s : at[selected];
       // On the line itself the light runs with the train.
@@ -490,24 +516,55 @@ function build(items) {
   // Digits carry uneven space at their sides ("1" most of all), so each one is
   // centred by its ink, not by its box.
   const pen = document.createElement("canvas").getContext("2d");
-  function centreNumber() {
-    panelNumber.style.translate = "";
-    if (panelNumber.classList.contains("is-route") || !panelNumber.offsetWidth) return;
-    const { fontWeight, fontSize, fontFamily } = getComputedStyle(panelNumber);
+  const face = { from: "", to: "", t: 1 }; // what the board shows, t = how far it has flipped
+  let flip = null;
+
+  function print(flap, digit) {
+    if (flap.textContent === digit) return;
+    flap.textContent = digit;
+    const { fontWeight, fontSize, fontFamily } = getComputedStyle(flap);
     pen.font = `${fontWeight} ${fontSize} ${fontFamily}`;
-    const ink = pen.measureText(panelNumber.textContent);
-    panelNumber.style.translate = `${((ink.width + ink.actualBoundingBoxLeft - ink.actualBoundingBoxRight) / 2).toFixed(1)}px -.028em`;
+    const ink = pen.measureText(digit);
+    flap.style.translate = `${((ink.width + ink.actualBoundingBoxLeft - ink.actualBoundingBoxRight) / 2).toFixed(1)}px -.028em`;
+  }
+
+  function paintBoard() {
+    const { from, to, t } = face;
+    [to, from, from, to].forEach((digit, i) => print(flaps[i], digit));
+    // The top half falls to the middle, then the new bottom half falls the rest.
+    const [, , top, bottom] = flaps.map((flap) => flap.parentNode);
+    top.style.visibility = t < 0.5 ? "" : "hidden";
+    bottom.style.visibility = t > 0.5 ? "" : "hidden";
+    top.style.transform = `perspective(5em) rotateX(${(-180 * t).toFixed(1)}deg)`;
+    // The falling half turns away from the light.
+    for (const half of [top, bottom]) half.style.filter = t > 0 && t < 1 ? `brightness(${(1 - 0.28 * Math.sin(Math.PI * t)).toFixed(2)})` : "";
+    bottom.style.transform = `perspective(5em) rotateX(${(180 * (1 - t)).toFixed(1)}deg)`;
+  }
+
+  function flipTo(digit, instant) {
+    if (flip) flip.kill();
+    flip = null;
+    const shown = face.t < 0.5 ? face.from : face.to;
+    if (instant || reduced.matches || !shown || shown === digit) {
+      Object.assign(face, { from: digit, to: digit, t: 1 });
+      return paintBoard();
+    }
+    Object.assign(face, { from: shown, to: digit, t: 0 });
+    flip = gsap.to(face, { t: 1, duration: 0.5, ease: "power1.inOut", onUpdate: paintBoard, onComplete: () => (flip = null) });
+  }
+
+  // On the loop and the way back the board flips with the train. Between two
+  // stops it holds half of each number.
+  function flipAlong(from, to, way) {
+    if (flip) return;
+    const edge = 0.42;
+    const t = way < edge ? way / edge / 2 : way > 1 - edge ? 1 - (1 - way) / edge / 2 : 0.5;
+    Object.assign(face, { from: items[from].number, to: items[to].number, t });
+    paintBoard();
   }
 
   function write(item) {
-    panelNumber.textContent = item.number;
-    panelNumber.classList.toggle("is-route", !!item.kind);
-    if (item.kind === "back") {
-      // "6 → 2 & 2 → 6" reads as two lines.
-      const cut = item.number.indexOf("&") + 1;
-      if (cut) panelNumber.replaceChildren(item.number.slice(0, cut), el("br"), item.number.slice(cut).trim());
-    }
-    centreNumber();
+    board.setAttribute("aria-label", item.number);
     panelTitle.textContent = item.title;
     panelDesc.textContent = item.desc;
   }
@@ -522,15 +579,15 @@ function build(items) {
     });
     panel.setAttribute("aria-labelledby", buttons[i].id);
     write(items[i]);
-    gsap.killTweensOf([panelNumber, panelTitle, panelDesc]);
+    gsap.killTweensOf([panelTitle, panelDesc]);
     if (!reduced.matches && running) {
       gsap.fromTo(
-        [panelNumber, panelTitle, panelDesc],
+        [panelTitle, panelDesc],
         { opacity: 0, y: 14 },
         { opacity: 1, y: 0, duration: 0.45, ease: "power3.out", stagger: 0.05 }
       );
     } else {
-      gsap.set([panelNumber, panelTitle, panelDesc], { opacity: 1, y: 0 });
+      gsap.set([panelTitle, panelDesc], { opacity: 1, y: 0 });
     }
     if (intro && !instant) intro.timeScale(2.5);
     if (running && geo) travel(instant);
@@ -568,7 +625,8 @@ function build(items) {
 
   function onResize() {
     if (!running || !layout()) return;
-    centreNumber();
+    flaps.forEach((flap) => (flap.textContent = "")); // measured again at the new size
+    paintBoard();
     paintDrawn();
     travel(true);
   }
@@ -602,7 +660,9 @@ function build(items) {
     if (intro) intro.kill();
     intro = null;
     stop(moves);
-    gsap.killTweensOf([panelNumber, panelTitle, panelDesc]);
+    if (flip) flip.kill();
+    flip = null;
+    gsap.killTweensOf([panelTitle, panelDesc]);
   }
 
   window.addEventListener("modal-open", (event) => event.detail?.modal === dialog && start());
@@ -617,9 +677,13 @@ function addStyle() {
   style.textContent = `
 .has-process-map .modal_content{max-width:clamp(75rem,60vw,96rem);height:min(100%,clamp(46rem,36vw,58rem));background:var(--black,#161616);container-type:inline-size}
 .has-process-map .modal_scroll{padding:0;gap:0;--pad:clamp(22px,2.7cqw,40px)}
-.has-process-map .modal_header{position:absolute;inset:0 0 auto;padding:clamp(18px,2.2cqw,32px) var(--pad) 0;pointer-events:none}
-.has-process-map .modal_title{font-family:var(--_typography---body-family);font-weight:700;font-size:clamp(24px,2.4cqw,36px);line-height:1;letter-spacing:-.03em;word-spacing:.04em}
-.has-process-map .modal_close{pointer-events:auto;align-self:center}
+.has-process-map .modal_header{position:absolute;inset:0 0 auto;padding:var(--pad) var(--pad) 0;display:flex;justify-content:space-between;align-items:center;pointer-events:none}
+.has-process-map .modal_title{font-family:var(--_typography---body-family);font-weight:700;font-size:clamp(24px,2.4cqw,36px);line-height:.73;letter-spacing:-.03em;word-spacing:.04em;translate:0 -.028em}
+.has-process-map .modal_close{position:static;align-self:center;pointer-events:auto;display:flex;align-items:center;width:auto;height:0;margin:0;padding:0}
+.has-process-map .modal_close-button{flex:none;max-width:none;display:grid;place-items:center;width:44px;height:44px;margin:0 -13px 0 0;padding:0;color:var(--white,#fff);transition:color .25s}
+.has-process-map .modal_close-button svg{width:28px;height:28px}
+.has-process-map .modal_close-button:hover{color:var(--primary--yellow,#f7fb45)}
+.pm_close{fill:none;stroke:currentColor;stroke-width:2.2}
 .has-process-map .modal_body{flex:1 0 auto;min-height:33rem;height:100%;display:flex}
 .pm{display:flex;flex-direction:column;flex:1;min-width:0;font-family:var(--_typography---body-family);font-weight:400;color:var(--white,#fff)}
 .pm_map{position:relative;flex:1;min-height:0}
@@ -629,7 +693,7 @@ function addStyle() {
 .pm_line.is-back{stroke-linecap:round}
 .pm_mask{fill:none;stroke:#fff;stroke-width:calc(var(--line) + 4px)}
 .pm_line.is-lit{stroke:var(--primary--red,red)}
-.pm_arrow{fill:none;stroke:var(--white,#fff);stroke-width:calc(var(--line)*.2);stroke-linecap:round;stroke-linejoin:round;transition:opacity .3s}
+.pm_arrow{fill:none;stroke:var(--black,#161616);stroke-width:calc(var(--line)*.24);stroke-linejoin:miter;transition:opacity .3s}
 .pm_train{fill:none;stroke:var(--primary--yellow,#f7fb45);stroke-width:calc(var(--line) + 4px);stroke-linecap:round;stroke-linejoin:round}
 .pm_train.is-edge{stroke:var(--black,#161616);stroke-width:calc(var(--line) + 12px)}
 .pm_train.is-joint{stroke:var(--black,#161616);stroke-linecap:butt}
@@ -658,9 +722,10 @@ function addStyle() {
 .pm button:focus-visible .pm_disc,.pm .pm_route:focus-visible .pm_tag{outline:2px solid var(--white,#fff);outline-offset:4px}
 .pm_panel{flex:none;display:grid;grid-template-columns:clamp(150px,15cqw,226px) minmax(0,1fr) minmax(0,1.3fr);height:clamp(176px,15cqw,228px);overflow:hidden;background:var(--red-warm,#b10303)}
 .pm_cell{display:flex;min-width:0;padding:clamp(20px,2cqw,30px) var(--pad)}
-.pm_cell.is-number{align-items:center;justify-content:center;padding:0;text-align:center;background:var(--primary--yellow,#f7fb45);color:var(--black,#161616)}
-.pm_number{font-weight:700;font-size:clamp(132px,13cqw,196px);line-height:.72}
-.pm_number.is-route{font-size:clamp(24px,2.4cqw,36px);line-height:1.15;letter-spacing:-.03em;white-space:nowrap}
+.pm_cell.is-number{position:relative;padding:0;overflow:hidden;background:var(--primary--yellow,#f7fb45);color:var(--black,#161616)}
+.pm_flap{position:absolute;inset:0;display:grid;place-items:center;background:var(--primary--yellow,#f7fb45);font-weight:700;font-size:clamp(132px,13cqw,196px);line-height:.72;backface-visibility:hidden}
+.pm_flap.is-top{clip-path:inset(0 0 calc(50% + 1px))}
+.pm_flap.is-bottom{clip-path:inset(calc(50% + 1px) 0 0)}
 .pm_title{font-weight:700;font-size:clamp(24px,2.5cqw,38px);line-height:1;letter-spacing:-.035em;word-spacing:.05em}
 .pm_desc{font-weight:500;font-size:clamp(15px,1.3cqw,19px);line-height:1.4;letter-spacing:-.008em;text-wrap:pretty}
 @media (prefers-reduced-motion:reduce){.pm *{transition:none!important}}
