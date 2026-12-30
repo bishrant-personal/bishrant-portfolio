@@ -82,17 +82,16 @@ function build(items) {
   mask.setAttribute("maskUnits", "userSpaceOnUse");
   const backDraw = shape("path", "pm_mask", mask);
 
-  const zone = shape("path", "pm_zone", svg);
-  const backBase = shape("path", "pm_line", svg);
+  const backBase = shape("path", "pm_line is-back", svg);
   const backCore = shape("path", "pm_core", svg);
   for (const path of [backBase, backCore]) path.setAttribute("mask", "url(#pm-back-mask)");
   const loopBase = shape("path", "pm_line", svg);
   const mainBase = shape("path", "pm_line", svg);
-  const backLit = shape("path", "pm_line is-lit", svg);
+  const backLit = shape("path", "pm_line is-back is-lit", svg);
   const loopLit = shape("path", "pm_line is-lit", svg);
   const mainLit = shape("path", "pm_line is-lit", svg);
   const arrows = [0, 1, 2].map(() => shape("path", "pm_arrow", svg));
-  const train = ["pm_train is-edge", "pm_train"].map((name) => shape("path", name, svg));
+  const train = ["pm_train is-edge", "pm_train", "pm_train is-joint"].map((name) => shape("path", name, svg));
 
   const list = el("div", "pm_list", map);
   list.setAttribute("role", "tablist");
@@ -188,11 +187,12 @@ function build(items) {
     const loop = route([[x5, top], [x5, under], [x3, under], [x3, top]], bend);
     const back = route([[x6, base], [x6, low], [x2, low], [x2, base]], bend);
 
+    map.style.setProperty("--disc", `${disc}px`);
+    map.style.setProperty("--line", `${line}px`);
     svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
     for (const [key, value] of [["x", 0], ["y", 0], ["width", w], ["height", h]]) mask.setAttribute(key, value);
     mainBase.setAttribute("d", main);
     mainLit.setAttribute("d", main);
-    zone.setAttribute("d", `${loop}Z`);
     loopBase.setAttribute("d", loop);
     loopLit.setAttribute("d", loop);
     for (const path of [backBase, backCore, backLit, backDraw]) path.setAttribute("d", back);
@@ -206,13 +206,15 @@ function build(items) {
       path: { main: mainBase, loop: loopBase, back: backBase },
     };
 
-    map.style.setProperty("--disc", `${disc}px`);
-    map.style.setProperty("--line", `${line}px`);
     const spots = [[x1, base], [x2, base], [x3, top], [cx, top], [x5, top], [x6, base], [x7, base], [cx, (top + disc / 2 + under) / 2 - 2], [cx, low]];
     buttons.forEach((button, i) => {
       button.style.left = `${spots[i][0]}px`;
       button.style.top = `${spots[i][1]}px`;
     });
+
+    // The way back stops short of its name, with closed ends.
+    const side = (geo.length.back - buttons[BACK].offsetWidth - line * 2) / 2;
+    for (const path of [backBase, backCore, backLit]) path.setAttribute("stroke-dasharray", `${f(side)} ${f(geo.length.back - 2 * side)}`);
 
     // Direction marks, printed inside the line: once under the loop (5 to 3),
     // and one each way on the way back.
@@ -220,7 +222,7 @@ function build(items) {
       const p = geo.path[track].getPointAtLength(at);
       const q = geo.path[track].getPointAtLength(at + 1);
       const angle = (Math.atan2(q.y - p.y, q.x - p.x) * 180) / Math.PI + (flip ? 180 : 0);
-      const a = line * 0.26;
+      const a = line * 0.3;
       node.setAttribute("d", `M${f(-a)} ${f(-a * 1.3)}L${f(a * 0.7)} 0L${f(-a)} ${f(a * 1.3)}`);
       node.setAttribute("transform", `translate(${f(p.x)} ${f(p.y)}) rotate(${f(angle)})`);
     };
@@ -255,20 +257,25 @@ function build(items) {
   }
 
   function paintTrain() {
-    // Three carriages.
-    const car = geo.disc * 0.82;
-    const gap = geo.line * 0.3;
-    let d = "";
-    for (let i = -1; i <= 1; i++) {
-      const from = i * (car + gap) - car / 2;
-      for (let n = 0; n <= 6; n++) {
-        const p = railPoint(from + (car * n) / 6);
+    // Three carriages. The train draws in as it pulls into a stop, so a stop
+    // it stands at is simply yellow.
+    const { at, length, disc, line } = geo;
+    const stops = pos.track === "main" ? at : [0, length[pos.track]];
+    const away = Math.min(...stops.map((s) => Math.abs(s - pos.s)));
+    const size = disc * 2.6 * Math.min(1, away / (disc * 1.5));
+    const run = (from, to, steps) => {
+      let d = "";
+      for (let n = 0; n <= steps; n++) {
+        const p = railPoint(from + ((to - from) * n) / steps);
         d += `${n ? "L" : "M"}${f(p.x)} ${f(p.y)}`;
       }
-    }
-    train.forEach((path) => path.setAttribute("d", d));
+      return d;
+    };
+    const joint = line * 0.09;
+    train[0].setAttribute("d", run(-size / 2, size / 2, 18));
+    train[1].setAttribute("d", train[0].getAttribute("d"));
+    train[2].setAttribute("d", [-size / 6, size / 6].map((s) => run(s - joint, s + joint, 1)).join(""));
     // A stage is yellow while the train stands at it.
-    const { at, length, disc } = geo;
     buttons.forEach((button, i) => {
       if (i >= LOOP) return;
       let gap = Infinity;
@@ -301,7 +308,6 @@ function build(items) {
       const ready = i === LOOP ? drawn.loop > 0.5 : i === BACK ? drawn.back > 0.5 : drawn.main * length.main >= at[i] - 1;
       button.classList.toggle("is-in", ready);
     });
-    zone.style.opacity = drawn.loop;
     arrows[0].style.opacity = drawn.loop > 0.5 ? "" : 0;
     arrows[1].style.opacity = arrows[2].style.opacity = drawn.back === 1 ? "" : 0;
   }
@@ -481,6 +487,18 @@ function build(items) {
 
   // ---------- selection ----------
 
+  // Digits carry uneven space at their sides ("1" most of all), so each one is
+  // centred by its ink, not by its box.
+  const pen = document.createElement("canvas").getContext("2d");
+  function centreNumber() {
+    panelNumber.style.translate = "";
+    if (panelNumber.classList.contains("is-route") || !panelNumber.offsetWidth) return;
+    const { fontWeight, fontSize, fontFamily } = getComputedStyle(panelNumber);
+    pen.font = `${fontWeight} ${fontSize} ${fontFamily}`;
+    const ink = pen.measureText(panelNumber.textContent);
+    panelNumber.style.translate = `${((ink.width + ink.actualBoundingBoxLeft - ink.actualBoundingBoxRight) / 2).toFixed(1)}px -.028em`;
+  }
+
   function write(item) {
     panelNumber.textContent = item.number;
     panelNumber.classList.toggle("is-route", !!item.kind);
@@ -489,6 +507,7 @@ function build(items) {
       const cut = item.number.indexOf("&") + 1;
       if (cut) panelNumber.replaceChildren(item.number.slice(0, cut), el("br"), item.number.slice(cut).trim());
     }
+    centreNumber();
     panelTitle.textContent = item.title;
     panelDesc.textContent = item.desc;
   }
@@ -549,6 +568,7 @@ function build(items) {
 
   function onResize() {
     if (!running || !layout()) return;
+    centreNumber();
     paintDrawn();
     travel(true);
   }
@@ -604,28 +624,29 @@ function addStyle() {
 .pm{display:flex;flex-direction:column;flex:1;min-width:0;font-family:var(--_typography---body-family);font-weight:400;color:var(--white,#fff)}
 .pm_map{position:relative;flex:1;min-height:0}
 .pm_svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
-.pm_zone{fill:var(--neutral--light-black,#2f2f2f);fill-opacity:.4}
 .pm_line{fill:none;stroke:var(--red-warm,#b10303);stroke-width:var(--line)}
-.pm_core{fill:none;stroke:var(--black,#161616);stroke-width:calc(var(--line)*.4)}
+.pm_core{fill:none;stroke:var(--black,#161616);stroke-width:calc(var(--line)*.44);stroke-linecap:round}
+.pm_line.is-back{stroke-linecap:round}
 .pm_mask{fill:none;stroke:#fff;stroke-width:calc(var(--line) + 4px)}
 .pm_line.is-lit{stroke:var(--primary--red,red)}
-.pm_arrow{fill:none;stroke:var(--white,#fff);stroke-width:calc(var(--line)*.18);transition:opacity .3s}
-.pm_train{fill:none;stroke:var(--primary--yellow,#f7fb45);stroke-width:calc(var(--line) + 3px)}
-.pm_train.is-edge{stroke:var(--black,#161616);stroke-width:calc(var(--line) + 9px)}
+.pm_arrow{fill:none;stroke:var(--white,#fff);stroke-width:calc(var(--line)*.2);stroke-linecap:round;stroke-linejoin:round;transition:opacity .3s}
+.pm_train{fill:none;stroke:var(--primary--yellow,#f7fb45);stroke-width:calc(var(--line) + 4px);stroke-linecap:round;stroke-linejoin:round}
+.pm_train.is-edge{stroke:var(--black,#161616);stroke-width:calc(var(--line) + 12px)}
+.pm_train.is-joint{stroke:var(--black,#161616);stroke-linecap:butt}
 .pm_list{position:absolute;inset:0}
 .pm button{position:absolute;margin:0;padding:0;border:0;background:none;color:inherit;font:inherit;cursor:none;outline:none;transform:translate(-50%,-50%)}
 .pm button span{pointer-events:none}
 .pm_stage{width:var(--disc);height:var(--disc);border-radius:50%}
-.pm_disc{display:grid;place-items:center;width:100%;height:100%;box-sizing:border-box;border:calc(var(--line)*.32) solid var(--neutral--gray-400,#b1b5b9);border-radius:50%;font-size:calc(var(--disc)*.44);font-weight:700;letter-spacing:-.02em;line-height:1;background:var(--black,#161616);opacity:0;transform:scale(.5);transition:transform .45s cubic-bezier(.2,.9,.3,1.2),opacity .3s,background-color .25s,border-color .25s,color .25s}
+.pm_disc{display:grid;place-items:center;width:100%;height:100%;box-sizing:border-box;border:calc(var(--line)*.28) solid var(--white,#fff);border-radius:50%;font-size:calc(var(--disc)*.44);font-weight:700;letter-spacing:-.02em;line-height:1;background:var(--black,#161616);box-shadow:0 0 0 calc(var(--line)*.36) var(--black,#161616);opacity:0;transform:scale(.5);transition:transform .45s cubic-bezier(.2,.9,.3,1.2),opacity .3s,background-color .25s,border-color .25s,color .25s}
 .pm_name{font-weight:600;line-height:1.18;letter-spacing:-.012em;white-space:nowrap;color:var(--neutral--gray-400,#b1b5b9);transition:color .25s,opacity .4s}
-.pm_stage .pm_name{position:absolute;bottom:calc(100% + 12px);font-size:clamp(14px,1.42cqw,21px);opacity:0;pointer-events:auto}
+.pm_stage .pm_name{position:absolute;bottom:calc(100% + 14px);font-size:clamp(14px,1.42cqw,21px);opacity:0;pointer-events:auto}
 .is-1 .pm_name{left:0;text-align:left}
 .is-7 .pm_name{right:0;text-align:right}
 :is(.is-2,.is-3,.is-4,.is-5,.is-6) .pm_name{left:50%;transform:translateX(-50%);text-align:center}
 .pm_stage.is-in .pm_disc{opacity:1;transform:none}
 .pm_stage.is-in .pm_name{opacity:1}
 .pm_stage.is-served .pm_disc{background:var(--white,#fff);border-color:var(--white,#fff);color:var(--black,#161616)}
-.pm_stage.is-here .pm_disc{background:var(--primary--yellow,#f7fb45);border-color:var(--black,#161616);color:var(--black,#161616);transform:scale(1.24)}
+.pm_stage.is-here .pm_disc{background:var(--primary--yellow,#f7fb45);border-color:var(--primary--yellow,#f7fb45);color:var(--black,#161616);transform:scale(1.12)}
 .pm[data-route=loop] :is(.is-3,.is-4,.is-5) .pm_name,.pm[data-route=back] :is(.is-2,.is-6) .pm_name,.pm button[aria-selected=true] .pm_name,.pm button:hover .pm_name{color:var(--white,#fff)}
 .pm_route{display:flex;align-items:center;gap:10px;opacity:0;transition:opacity .4s}
 .pm_route.is-in{opacity:1}
@@ -637,12 +658,11 @@ function addStyle() {
 .pm button:focus-visible .pm_disc,.pm .pm_route:focus-visible .pm_tag{outline:2px solid var(--white,#fff);outline-offset:4px}
 .pm_panel{flex:none;display:grid;grid-template-columns:clamp(150px,15cqw,226px) minmax(0,1fr) minmax(0,1.3fr);height:clamp(176px,15cqw,228px);overflow:hidden;background:var(--red-warm,#b10303)}
 .pm_cell{display:flex;min-width:0;padding:clamp(20px,2cqw,30px) var(--pad)}
-.pm_cell.is-number{align-items:center;background:var(--primary--yellow,#f7fb45);color:var(--black,#161616)}
-.pm_cell.is-desc{border-left:3px solid var(--black,#161616)}
-.pm_number{font-weight:700;font-size:clamp(132px,13cqw,196px);line-height:.72;letter-spacing:-.06em}
+.pm_cell.is-number{align-items:center;justify-content:center;padding:0;text-align:center;background:var(--primary--yellow,#f7fb45);color:var(--black,#161616)}
+.pm_number{font-weight:700;font-size:clamp(132px,13cqw,196px);line-height:.72}
 .pm_number.is-route{font-size:clamp(24px,2.4cqw,36px);line-height:1.15;letter-spacing:-.03em;white-space:nowrap}
-.pm_title{font-weight:700;font-size:clamp(28px,3cqw,46px);line-height:1;letter-spacing:-.035em;word-spacing:.05em}
-.pm_desc{font-weight:500;font-size:clamp(16px,1.42cqw,21px);line-height:1.4;letter-spacing:-.008em;text-wrap:pretty}
+.pm_title{font-weight:700;font-size:clamp(24px,2.5cqw,38px);line-height:1;letter-spacing:-.035em;word-spacing:.05em}
+.pm_desc{font-weight:500;font-size:clamp(15px,1.3cqw,19px);line-height:1.4;letter-spacing:-.008em;text-wrap:pretty}
 @media (prefers-reduced-motion:reduce){.pm *{transition:none!important}}
 `;
   document.head.appendChild(style);
