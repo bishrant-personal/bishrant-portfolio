@@ -11,7 +11,7 @@
     { "where": "Home footer", "pageId": "66d46ff703091f83e3abce84", "path": "/", "files": ["home-main.js"] },
     { "where": "About footer", "pageId": "698418ec99c4a2cbc8d7359a", "path": "/about", "files": ["about-text.js"] },
     { "where": "AI Kitchen footer", "pageId": "6ae6c17838f067718dfcdcfa", "path": "/ai-kitchen", "files": ["about-text.js", "ai-journey.js"] },
-    { "where": "Playground footer", "pageId": "69fde789249b5c8329953a84", "path": "/playground", "files": ["blur-transition-reveal.js"] },
+    { "where": "Playground footer", "pageId": "69fde789249b5c8329953a84", "path": "/playground", "files": ["blur-transition-reveal.js", "playground.js"] },
     { "where": "Soul Story footer", "pageId": "681ed2a70658d583733258a2", "path": "/projects/soul-story", "files": ["case-study-animation.js"] },
     { "where": "Metro Mates footer", "pageId": "680a4dd1cb14b14741d72e07", "path": "/projects/metro-mates", "files": ["case-study-animation.js", "metro-mates.js"] },
     { "where": "Websites footer", "pageId": "68066ca9d29e507d5578b9d1", "path": "/projects/websites", "files": ["case-study-animation.js", "websites.js"] },
