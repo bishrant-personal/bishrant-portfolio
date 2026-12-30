@@ -62,10 +62,10 @@ const PILLS = [
 ];
 
 const DISCS = [
-  { size: 251, color: "#eb5e42", x: 0.2, title: ["SIMON SAYS"], text: ["Usage of voice & simplicity", "of minimal Functions"] },
-  { size: 246, color: "#b24d3a", x: 0.6, title: ["FIDGET TOYS"], text: ["Assisting in reducing anxiety", "and means to provide comfort"] },
+  { size: 251, color: "#eb5e42", x: 0.2, title: ["SIMON SAYS"], text: ["Use of voice & simplicity", "of minimal functions"] },
+  { size: 246, color: "#b24d3a", x: 0.6, title: ["FIDGET TOYS"], text: ["Assists in reducing anxiety", "and provides comfort"] },
   { size: 95, color: "#e03c27", x: 0.95, kind: "button" },
-  { size: 246, color: "#d27c18", x: 0.34, title: ["TACTILE DOODLE &", "INTACT SKETCHPAD"], text: ["Creating tactile graphics", "by hand or stylus."] },
+  { size: 246, color: "#d27c18", x: 0.34, title: ["TACTILE DOODLE &", "INTACT SKETCHPAD"], text: ["Creating tactile graphics", "by hand or stylus"] },
   { size: 220, color: "#e86912", x: 0.8, title: ["TAMAGOTCHI"], text: ["Feeling of personalization", "and fun shape"] },
   { size: 52, color: "#b16c1d", x: 0.5, kind: "ball" }
 ];

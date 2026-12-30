@@ -312,6 +312,8 @@ document.addEventListener("DOMContentLoaded", () => {
     // SoulStory only.
     const findings = document.querySelector("[data-soul-finding='row-trigger']");
     if (findings) import("./soul-story/findings.js").then(({ createFindingRows }) => createFindingRows(findings));
+    const typeface = document.querySelector(".soul__p3-card__img-type");
+    if (typeface) import("./soul-story/typeface.js").then(({ createTypeReveal }) => createTypeReveal(typeface));
 
     // Only refresh ScrollTrigger on resize
     window.addEventListener(
