@@ -617,6 +617,60 @@ function build(items) {
     buttons[next].focus({ preventScroll: true });
   });
 
+  // ---------- the card in the hand ----------
+
+  // The whole card leans to face the pointer, and a light goes round its edge
+  // with it. Webflow's opening moves the same element with "transform"; this
+  // uses "rotate", so the two add up.
+  const card = dialog.querySelector(".modal_content");
+  const rim = el("div", "pm_rim", card);
+  rim.setAttribute("aria-hidden", "true");
+  const lean = { x: 0, y: 0, toX: 0, toY: 0, held: false, time: 0, flare: 0 };
+
+  function onPointer(event) {
+    if (event.pointerType === "touch") return;
+    lean.held = true;
+    lean.toX = gsap.utils.clamp(-1, 1, (event.clientX / window.innerWidth) * 2 - 1);
+    lean.toY = gsap.utils.clamp(-1, 1, (event.clientY / window.innerHeight) * 2 - 1);
+  }
+
+  function paintLean() {
+    const { x, y } = lean;
+    const turnX = -y * 3.6;
+    const turnY = x * 4.6;
+    const angle = Math.hypot(turnX, turnY);
+    card.style.setProperty("--lean", angle < 0.01 ? "none" : `${turnX.toFixed(3)} ${turnY.toFixed(3)} 0 ${angle.toFixed(3)}deg`);
+    // The glint sits on the edge that leans in, slides along it as the lean
+    // turns, and grows with the angle. A quick move makes it flare.
+    const turned = (Math.atan2(y * card.offsetHeight, x * card.offsetWidth) * 180) / Math.PI + 90;
+    const glint = Math.min(1, Math.hypot(x, y) ** 1.3 * 0.85 + lean.flare);
+    card.style.setProperty("--glint-at", `${turned.toFixed(1)}deg`);
+    card.style.setProperty("--glint", glint.toFixed(3));
+    card.style.setProperty("--light-x", `${(50 + x * 50).toFixed(1)}%`);
+    card.style.setProperty("--light-y", `${(50 + y * 50).toFixed(1)}%`);
+    card.style.setProperty("--side-x", `${(-x * 1.5).toFixed(2)}px`);
+    card.style.setProperty("--side-y", `${(-y * 1.5).toFixed(2)}px`);
+  }
+
+  function moveLean(time, delta) {
+    const dt = Math.max(1, Math.min(delta, 60)) / 1000;
+    lean.time += dt;
+    if (!lean.held) {
+      // Nobody is holding it (or it is a touch screen): it sways a little.
+      lean.toX = -0.45 + 0.3 * Math.sin(lean.time * 0.7);
+      lean.toY = -0.5 + 0.25 * Math.cos(lean.time * 0.55);
+    }
+    const pull = 1 - Math.exp(-dt * 5);
+    const stepX = (lean.toX - lean.x) * pull;
+    const stepY = (lean.toY - lean.y) * pull;
+    const speed = Math.hypot(stepX, stepY) / dt;
+    lean.flare += (Math.min(0.4, speed * 0.16) - lean.flare) * (1 - Math.exp(-dt * 7));
+    if (Math.abs(stepX) + Math.abs(stepY) < 0.0002 && lean.flare < 0.002) return; // at rest
+    lean.x += stepX;
+    lean.y += stepY;
+    paintLean();
+  }
+
   // ---------- open and close ----------
 
   function onKey(event) {
@@ -643,7 +697,18 @@ function build(items) {
     select(0, { instant: true });
     paintDrawn();
     observer.observe(map);
-    if (reduced.matches) return;
+    // It comes in tipped back and settles.
+    Object.assign(lean, reduced.matches ? { x: 0, y: 0 } : { x: -0.6, y: 1, held: false, time: 0 });
+    paintLean();
+    if (reduced.matches) {
+      // Held still: the glint rests on the top left corner.
+      for (const [name, value] of [["light-x", "0%"], ["light-y", "0%"], ["glint", "0.6"], ["glint-at", "-58deg"]]) {
+        card.style.setProperty(`--${name}`, value);
+      }
+      return;
+    }
+    window.addEventListener("pointermove", onPointer);
+    gsap.ticker.add(moveLean);
 
     intro = gsap
       .timeline({ delay: 0.3, onUpdate: paintDrawn, onComplete: () => (intro = null) })
@@ -657,6 +722,8 @@ function build(items) {
     clearTimeout(hoverTimer);
     document.removeEventListener("keydown", onKey);
     observer.disconnect();
+    window.removeEventListener("pointermove", onPointer);
+    gsap.ticker.remove(moveLean);
     if (intro) intro.kill();
     intro = null;
     stop(moves);
@@ -675,7 +742,12 @@ function build(items) {
 function addStyle() {
   const style = document.createElement("style");
   style.textContent = `
-.has-process-map .modal_content{max-width:clamp(75rem,60vw,96rem);height:min(100%,clamp(46rem,36vw,58rem));background:var(--black,#161616);container-type:inline-size}
+.has-process-map .modal_content{max-width:clamp(75rem,60vw,96rem);height:min(100%,clamp(46rem,36vw,58rem));background:var(--black,#161616);container-type:inline-size;rotate:var(--lean,none)!important;box-shadow:var(--side-x,0) var(--side-y,0) 0 var(--neutral--light-black,#2f2f2f),0 40px 90px rgb(0 0 0/.55)}
+.has-process-map .modal_inner{perspective:1700px}
+.pm_rim,.pm_rim::before,.pm_rim::after{position:absolute;inset:0;border-radius:inherit;pointer-events:none}
+.pm_rim{z-index:3}
+.pm_rim::before{content:"";box-shadow:inset 0 0 0 1px rgb(255 255 255/.07);background:radial-gradient(58% 78% at var(--light-x) var(--light-y),rgb(255 255 255/.1),rgb(255 255 255/.03) 50%,transparent);opacity:calc(.35 + var(--glint,0)*.65)}
+.pm_rim::after{content:"";padding:1px;opacity:var(--glint,0);background:conic-gradient(from var(--glint-at,0deg),#fff,rgb(255 255 255/.86) 7deg,rgb(255 255 255/.5) 18deg,rgb(255 255 255/.2) 36deg,rgb(255 255 255/.05) 62deg,transparent 90deg 128deg,rgb(255 255 255/.1) 155deg,rgb(255 255 255/.26) 180deg,rgb(255 255 255/.1) 205deg,transparent 232deg 270deg,rgb(255 255 255/.05) 298deg,rgb(255 255 255/.2) 324deg,rgb(255 255 255/.5) 342deg,rgb(255 255 255/.86) 353deg,#fff);mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0)}
 .has-process-map .modal_scroll{padding:0;gap:0;--pad:clamp(22px,2.7cqw,40px)}
 .has-process-map .modal_header{position:absolute;inset:0 0 auto;padding:var(--pad) var(--pad) 0;display:flex;justify-content:space-between;align-items:center;pointer-events:none}
 .has-process-map .modal_title{font-family:var(--_typography---body-family);font-weight:700;font-size:clamp(24px,2.4cqw,36px);line-height:.73;letter-spacing:-.03em;word-spacing:.04em;translate:0 -.028em}
