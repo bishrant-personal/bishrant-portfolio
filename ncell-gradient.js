@@ -15,15 +15,15 @@ if (typeof window !== "undefined" && !window.__designedByBishrant) {
   console.info("Designed by Bishrant Tandukar · https://bishrant.com");
 }
 
-// The three texts in the "Thinking approach" card each get a line above, the one from the
-// Soul Story keywords list. In Webflow they are one paragraph with empty lines between.
+// The three texts in the "Thinking approach" card each get a line above, the one over the
+// NIC Asia survey numbers. In Webflow they are one paragraph with empty lines between.
 const approach = document.querySelector(".ncell__gradient-card__content p");
 if (approach) {
   const texts = approach.innerHTML.split(/(?:<br\s*\/?>\s*){2,}/i);
   approach.innerHTML = texts
     .map((text, i) => {
-      const below = i < texts.length - 1 ? "padding-bottom:var(--_spacing---12);" : "";
-      return `<span style="display:block;padding-top:var(--_spacing---12);${below}border-top:1px solid var(--neutral--gray-300)">${text}</span>`;
+      const below = i < texts.length - 1 ? "padding-bottom:var(--_spacing---24);" : "";
+      return `<span style="display:block;padding-top:var(--_spacing---10);${below}border-top:2px solid var(--neutral--gray-200)">${text}</span>`;
     })
     .join("");
 }
