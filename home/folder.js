@@ -23,6 +23,11 @@ const mm = gsap.matchMedia();
 const SECTION_HEIGHT = "185vh";
 gsap.set("[data-home-project='section']", { height: SECTION_HEIGHT });
 
+const EXIT_TOP = 24; // px from the top of the screen where a leaving card stops rising
+const EXIT_TILT = 20; // degrees the side cards tilt over the full way out
+const PAPER_LIFT = 90; // % of their height the papers rise on hover
+const PAPER_ROOM = 68; // px above a card that the lifted papers need
+
 const createTimeline = () => {
   if (_dissolve) {
     _dissolve.dispose();
@@ -86,6 +91,20 @@ const createTimeline = () => {
     });
 
     const finalState = Flip.getState(finalBox);
+
+    // The way out leads to a box above the screen, but the dissolve runs on its own clock, so
+    // cards were cut by the top edge while still whole. Each one now stops on that same way
+    // where it comes within EXIT_TOP of the edge, and finishes dissolving in view.
+    // Returns the share of the way each card travels.
+    const pinTop = pinEl.getBoundingClientRect().top;
+    const finalRect = finalBox.getBoundingClientRect();
+    const tiltRoom = (finalRect.width / 2) * Math.sin((EXIT_TILT * Math.PI) / 180);
+    const exitShare = cardBoxes.map((box) => {
+      const top = box.getBoundingClientRect().top - pinTop;
+      const way = top - (finalRect.top - pinTop - tiltRoom);
+      return way > 0 ? gsap.utils.clamp(0, 1, (top - EXIT_TOP) / way) : 1;
+    });
+    const placeTweens = [];
 
     // ========== REMOVING HOVER ON SCROLL ==========
     let hoveredCard = null;
@@ -182,18 +201,16 @@ const createTimeline = () => {
       const folderImage = cardParent.querySelector(".folder__image-wrapper");
       const folderDescription = cardParent.querySelector(".folder__description-text");
 
-      mainTl.add(
-        Flip.fit(cardParent, cardBoxes[i], {
-          duration: 0.8,
-          fitChild: q(".home-project__card"),
-          absolute: true,
-          scale: true,
-          simple: true,
-          ease: "power2.inOut",
-          immediateRender: false,
-        }),
-        mainTl.labels.initial + i * 0.1,
-      );
+      placeTweens[i] = Flip.fit(cardParent, cardBoxes[i], {
+        duration: 0.8,
+        fitChild: q(".home-project__card"),
+        absolute: true,
+        scale: true,
+        simple: true,
+        ease: "power2.inOut",
+        immediateRender: false,
+      });
+      mainTl.add(placeTweens[i], mainTl.labels.initial + i * 0.1);
 
       mainTl.to(
         card,
@@ -278,7 +295,7 @@ const createTimeline = () => {
     cardParents.forEach((cardParent) => resetCardParent(cardParent, true));
 
     mm.add("(min-width: 1025px)", () => {
-      cardParents.forEach((cardParent) => {
+      cardParents.forEach((cardParent, i) => {
         const refs = _parentRefs.get(cardParent);
         if (!refs) return;
 
@@ -295,7 +312,11 @@ const createTimeline = () => {
             if (sibling !== cardParent) sibling.classList.add("is-disabled");
           });
 
+          // On short screens the papers of the top row rise a little less, to stay in view.
+          const missing = Math.max(0, PAPER_ROOM - cardBoxes[i].getBoundingClientRect().top);
+
           previewFiles.forEach((previewFile, fileIndex) => {
+            const lift = Math.max(0, PAPER_LIFT - (missing / previewFile.offsetHeight) * 100);
             let rotation;
             if (fileIndex === 0) {
               rotation = gsap.utils.random(-20, -10);
@@ -306,7 +327,7 @@ const createTimeline = () => {
             }
 
             gsap.to(previewFile, {
-              y: "-90%",
+              y: `-${lift}%`,
               rotation,
               scale: 1,
               duration: 0.25,
@@ -355,9 +376,9 @@ const createTimeline = () => {
       const card = refs ? refs.card : cardParent.querySelector(".home-project__card");
 
       const targetRotation = [0, 3].includes(i)
-        ? 20
+        ? EXIT_TILT
         : [2, 5].includes(i)
-          ? -20
+          ? -EXIT_TILT
           : 0;
 
       mainTl.to(
@@ -377,22 +398,23 @@ const createTimeline = () => {
         mainTl.labels.final + i * 0.1 + 0.2,
       );
 
-      mainTl.add(
-        Flip.fit(cardParent, finalState, {
-          duration: 0.4,
-          fitChild: ".home-project__card",
-          absolute: true,
-          scale: true,
-          simple: true,
-          ease: "power3.inOut",
-          immediateRender: false,
-        }),
-        mainTl.labels.final + i * 0.1 + 0.2,
-      );
+      const exitTween = Flip.fit(cardParent, finalState, {
+        duration: 0.4,
+        fitChild: ".home-project__card",
+        absolute: true,
+        scale: true,
+        simple: true,
+        ease: "power3.inOut",
+        immediateRender: false,
+      });
+      ["x", "y", "scaleX", "scaleY"].forEach((key) => {
+        exitTween.vars[key] = gsap.utils.interpolate(placeTweens[i].vars[key], exitTween.vars[key], exitShare[i]);
+      });
+      mainTl.add(exitTween, mainTl.labels.final + i * 0.1 + 0.2);
 
       mainTl.to(
         card,
-        { transformOrigin: "center", rotation: targetRotation, duration: 0.4, ease: "power3.inOut" },
+        { transformOrigin: "center", rotation: targetRotation * exitShare[i], duration: 0.4, ease: "power3.inOut" },
         mainTl.labels.final + i * 0.1 + 0.2,
       );
     });
@@ -401,9 +423,10 @@ const createTimeline = () => {
     // Listens to raw user-input events (wheel / touch) so the idle timer
     // starts when the *user* stops, not when Lenis's smooth inertia settles.
     const SNAP_IDLE_DELAY = 300;        // ms after last input before snapping
-    const SNAP_COMMIT_THRESHOLD = 0.3;  // zone % to commit forward (below = revert)
-    const HERO_GLIDE_DURATION = 2;   // seconds from the hero to the placed cards
-    const HERO_GLIDE_MIN_DELTA = 40;    // px of wheel before gliding, so a brushed trackpad does nothing
+    const SNAP_COMMIT_THRESHOLD = 0.15; // zone % travelled to carry on, either way (below = revert)
+    const HERO_WHEEL_LENGTH = 1500;     // px of wheel from the hero to the placed cards, on any screen height
+    const LANDING_GAP = 200;            // ms without wheel events that ends a scroll gesture
+    const LANDING_MAX = 1200;           // ms at most that the rest of a flick is held at the placed cards
     const SNAP_SCROLL_DURATION = 1.1;   // seconds for the snap scroll animation
     const SNAP_REVERT_THRESHOLD_OUT = 0.5;  // zone % to revert to placed state
     const SNAP_MIN_LENIS_VELOCITY = 0.03;   // wait until inertia is mostly settled
@@ -446,7 +469,9 @@ const createTimeline = () => {
       // Card placement zone: snap forward or revert
       if (progress > initialP + 0.01 && progress < finalP - 0.01) {
         const zone = (progress - initialP) / (finalP - initialP);
-        const targetP = zone > SNAP_COMMIT_THRESHOLD ? finalP : initialP;
+        // Follow the way the user was going, so single slow notches are never pulled back.
+        const forward = direction === 1 ? zone > SNAP_COMMIT_THRESHOLD : zone > 1 - SNAP_COMMIT_THRESHOLD;
+        const targetP = forward ? finalP : initialP;
         return st.start + targetP * (st.end - st.start);
       }
 
@@ -505,51 +530,48 @@ const createTimeline = () => {
       _isSnapping = false;
     }
 
-    // ========== HERO TO CARDS GLIDE ==========
-    // One wheel down from the hero plays the whole way to the placed cards. Input is locked
-    // so the rest of the same scroll cannot cut it short; scrolling up hands control back.
-    // Touch keeps its native scroll and the snap below.
-    let _heroGliding = false;
-    let _heroWheelDelta = 0;
-    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    // ========== HERO TO CARDS WHEEL ==========
+    // The sequence follows the wheel both ways. Its length in wheel px is the same on every
+    // screen, so a tall window does not need more scrolling than a laptop. A flick from above
+    // lands on the placed cards; the next scroll carries on. Touch keeps its native scroll.
+    let _landedAt = 0;
+    let _lastLandingWheelAt = 0;
 
-    const onHeroWheel = (e) => {
-      if (typeof lenis === "undefined" || e.ctrlKey || reduceMotion.matches) return;
-      if (e.deltaY < 0) {
-        _heroWheelDelta = 0;
-        if (_heroGliding) {
-          _heroGliding = false;
+    const onVirtualScroll = (data) => {
+      const { event } = data;
+      if (event.type !== "wheel" || event.ctrlKey || lenis.isStopped || !data.deltaY) return;
+
+      const placedY = st.start + (mainTl.labels.final / mainTl.duration()) * (st.end - st.start);
+      const from = lenis.targetScroll;
+      const now = event.timeStamp; // input time, so a busy page does not cut the hold short
+      const down = data.deltaY > 0;
+
+      if (_isSnapping) {
+        if (down && from >= placedY - 1 && lenis.animatedScroll < placedY - 1) {
+          // Already on the way down to the placed cards: let it land.
+          _landedAt = _lastLandingWheelAt = now;
+        } else {
+          // Otherwise the wheel takes over, and the snap is planned again.
           cancelSnap();
-          lenis.scrollTo(lenis.animatedScroll, { immediate: true, force: true });
+          scheduleSnap();
         }
-        return;
       }
-      if (_heroGliding || _isSnapping || lenis.isStopped) return;
-      const from = lenis.animatedScroll;
-      if (from >= st.start) {
-        _heroWheelDelta = 0;
-        return;
-      }
-      _heroWheelDelta += e.deltaY * (e.deltaMode === 1 ? 33 : 1);
-      if (_heroWheelDelta < HERO_GLIDE_MIN_DELTA) return;
 
-      _heroWheelDelta = 0;
-      cancelSnap();
-      _heroGliding = true;
-      _isSnapping = true;
-      const target = st.start + (mainTl.labels.final / mainTl.duration()) * (st.end - st.start);
-      lenis.scrollTo(target, {
-        duration: Math.max(1, HERO_GLIDE_DURATION * ((target - from) / target)),
-        easing: (t) => (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2),
-        lock: true,
-        onComplete: () => {
-          _heroGliding = false;
-          _isSnapping = false;
-          retriggerHoverUnderCursor();
-        },
-      });
+      if (down && now - _lastLandingWheelAt < LANDING_GAP && now - _landedAt < LANDING_MAX) {
+        _lastLandingWheelAt = now;
+        event.preventDefault();
+        return false;
+      }
+      _landedAt = 0;
+
+      if (down ? from >= placedY - 1 : from > placedY + 1) return;
+      data.deltaY *= Math.max(1, placedY / HERO_WHEEL_LENGTH);
+      if (down && from + data.deltaY >= placedY) {
+        data.deltaY = placedY - from;
+        _landedAt = _lastLandingWheelAt = now;
+      }
     };
-    window.addEventListener("wheel", onHeroWheel, { passive: true });
+    if (typeof lenis !== "undefined") lenis.options.virtualScroll = onVirtualScroll;
 
     let snapObserver = null;
     const fallbackOnWheel = () => {
@@ -614,7 +636,7 @@ const createTimeline = () => {
     const _prevCleanup = _scrollListenerCleanup;
     _scrollListenerCleanup = () => {
       if (_prevCleanup) _prevCleanup();
-      window.removeEventListener("wheel", onHeroWheel);
+      if (typeof lenis !== "undefined") lenis.options.virtualScroll = undefined;
       cancelSnap();
       if (snapObserver) {
         snapObserver.kill();
