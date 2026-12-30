@@ -50,6 +50,7 @@ precision highp float;
 #define COUNT ${COUNT}
 #define MELT 5.6 // lower: the masses reach for each other from further away
 #define BLUR .125 // half width of the soft edge
+#define SHADE .68 // how far the card's own grey is taken down to black
 uniform vec2 uSize;     // canvas pixels
 uniform float uUnit;    // canvas pixels in one length
 uniform float uTime;
@@ -93,7 +94,7 @@ void main() {
     sum += exp((sqrt(s * s + soft) - sqrt(dot(v, v) + soft)) * MELT);
   }
   float d = -log(sum + 1e-9) / MELT + .05;
-  if (d > 1.1) { outColour = vec4(0.); return; }
+  if (d > 1.1) { outColour = vec4(0., 0., 0., SHADE); return; }
 
   // Every mass carries two colours; they pull on a slowly folding space.
   vec2 f = p;
@@ -128,11 +129,11 @@ void main() {
 
   // The edge is a blur, not a line, and its light carries on into the dark.
   float alpha = smoothstep(BLUR, -BLUR, d);
-  float glow = max(.34 * exp(-max(d, 0.) * 3.6) - .0065, 0.) * (1. - alpha);
+  float glow = max(.2 * exp(-max(d, 0.) * 4.6) - .0013, 0.) * (1. - alpha);
   float cover = alpha + glow;
   vec3 shown = pow(colour, vec3(1. / 2.2));
   shown += (hash(px + fract(t) * 61.) - .5) * .055; // fine grain, no banding
-  outColour = vec4(clamp(shown, 0., 1.) * cover, cover);
+  outColour = vec4(clamp(shown, 0., 1.) * cover, cover + (1. - cover) * SHADE);
 }
 `;
 
